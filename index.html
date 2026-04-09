@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>KINETIC HR - Workflow Edition</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;800&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --cobalt: #0047AB; --deep: #002B5B; --ice: #F0F4F8;
+            --success: #00C896; --warning: #FF9F1C; --error: #FF4D4D;
+            --glass: rgba(255, 255, 255, 0.8);
+        }
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; outline: none; }
+        body { margin: 0; font-family: 'Inter', sans-serif; background: #0b0e11; display: flex; justify-content: center; height: 100vh; color: #333; }
+        
+        /* App Shell Construction */
+        .app-shell { width: 100%; max-width: 430px; height: 100vh; background: var(--ice); position: relative; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 0 50px rgba(0,0,0,0.5); }
+        
+        /* Loading Overlay */
+        #loading { position: fixed; inset: 0; background: rgba(255,255,255,0.9); z-index: 2000; display: none; flex-direction: column; align-items: center; justify-content: center; }
+        .spinner { width: 40px; height: 40px; border: 4px solid var(--ice); border-top: 4px solid var(--cobalt); border-radius: 50%; animation: spin 1s linear infinite; }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* Login Screen */
+        #login-screen { position: absolute; inset: 0; background: white; z-index: 1000; display: flex; flex-direction: column; padding: 40px; justify-content: center; transition: 0.5s cubic-bezier(0.4, 0, 0.2, 1); }
+        .login-logo { font-size: 2.2rem; font-weight: 800; color: var(--cobalt); margin-bottom: 8px; text-align: center; letter-spacing: -1px; }
+        .login-sub { text-align: center; opacity: 0.5; margin-bottom: 40px; font-size: 0.9rem; }
+        
+        /* App Header */
+        .header { padding: 50px 24px 20px; display: flex; align-items: center; gap: 16px; background: white; border-bottom: 1px solid #eef2f6; position: sticky; top: 0; z-index: 100; }
+        .avatar-frame { width: 52px; height: 52px; border-radius: 16px; overflow: hidden; background: #eee; border: 2px solid white; box-shadow: 0 4px 10px rgba(0,0,0,0.1); }
+        .avatar-frame img { width: 100%; height: 100%; object-fit: cover; }
+        
+        /* Content Area */
+        .screen { display: none; padding: 24px; height: 100%; overflow-y: auto; padding-bottom: 120px; animation: fadeIn 0.3s ease; }
+        .screen.active { display: block; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        
+        .card { background: white; border-radius: 24px; padding: 24px; margin-bottom: 16px; box-shadow: 0 4px 20px rgba(0,0,0,0.03); border: 1px solid rgba(0,0,0,0.02); }
+        .btn { width: 100%; padding: 18px; border-radius: 18px; border: none; font-weight: 700; cursor: pointer; transition: 0.3s; font-size: 1rem; }
+        .btn-primary { background: var(--cobalt); color: white; box-shadow: 0 10px 20px rgba(0,71,171,0.2); }
+        .btn-primary:active { transform: scale(0.98); opacity: 0.9; }
+        .btn-approve { background: var(--success); color: white; margin-top: 12px; }
+        
+        .input-group { margin-bottom: 20px; }
+        .input-group label { display: block; font-size: 0.75rem; font-weight: 800; margin-bottom: 8px; color: var(--deep); text-transform: uppercase; opacity: 0.6; }
+        input, select, textarea { width: 100%; padding: 16px; border-radius: 14px; border: 1.5px solid #eef2f6; font-family: inherit; font-size: 1rem; background: #fcfdfe; }
+        input:focus { border-color: var(--cobalt); background: white; }
+        
+        /* Navigation */
+        .nav-bar { position: absolute; bottom: 0; width: 100%; height: 85px; background: var(--glass); backdrop-filter: blur(20px); display: flex; justify-content: space-around; align-items: center; border-top: 1px solid rgba(0,0,0,0.05); padding-bottom: 15px; }
+        .nav-item { opacity: 0.3; text-align: center; font-size: 10px; font-weight: 800; cursor: pointer; transition: 0.3s; color: var(--deep); }
+        .nav-item.active { opacity: 1; color: var(--cobalt); transform: translateY(-2px); }
+        .nav-icon { font-size: 1.4rem; margin-bottom: 4px; display: block; }
+        
+        /* Status Badges */
+        .badge { padding: 6px 12px; border-radius: 10px; font-size: 0.65rem; font-weight: 800; }
+        .badge-pending { background: #fff8e1; color: #f57c00; }
+        .badge-step1 { background: #e3f2fd; color: #1976d2; }
+        .badge-approved { background: #e8f5e9; color: #2e7d32; }
+
+        /* Toast Notification */
+        #toast { position: fixed; top: 30px; left: 50%; transform: translateX(-50%); background: var(--deep); color: white; padding: 12px 24px; border-radius: 50px; font-weight: 600; font-size: 0.9rem; z-index: 3000; display: none; box-shadow: 0 10px 30px rgba(0,0,0,0.2); }
+    </style>
+</head>
+<body>
+
+    <div id="loading"><div class="spinner"></div><p style="margin-top:15px; font-weight:600">กำลังประมวลผล...</p></div>
+    <div id="toast">ข้อความแจ้งเตือน</div>
+
+    <div class="app-shell">
+        <!-- LOGIN SCREEN -->
+        <div id="login-screen">
+            <div class="login-logo">KINETIC HR</div>
+            <div class="login-sub">ระบบจัดการบุคลากรยุคดิจิทัล</div>
+            <div class="input-group">
+                <label>ชื่อผู้ใช้งาน</label>
+                <input type="text" id="username" placeholder="รหัสพนักงาน" autocomplete="off">
+            </div>
+            <div class="input-group">
+                <label>รหัสผ่าน</label>
+                <input type="password" id="password" placeholder="••••••••">
+            </div>
+            <button class="btn btn-primary" onclick="handleLogin()">เข้าสู่ระบบ</button>
+            <p style="text-align:center; font-size:0.7rem; margin-top:30px; opacity:0.3">v2.1.0-workflow-ready</p>
+        </div>
+
+        <!-- MAIN APP CONTENT -->
+        <header class="header" id="main-header" style="display:none">
+            <div class="avatar-frame">
+                <img id="user-pic" src="https://via.placeholder.com/150" alt="Profile">
+            </div>
+            <div>
+                <h2 id="display-name" style="margin:0; font-size:1.1rem; font-weight:800">User Name</h2>
+                <p id="display-role" style="margin:0; font-size:0.7rem; font-weight:600; opacity:0.5">Position</p>
+            </div>
+        </header>
+
+        <main class="screen-container">
+            <!-- DASHBOARD -->
+            <section id="dashboard" class="screen">
+                <div class="card" style="background: linear-gradient(135deg, var(--deep), var(--cobalt)); color: white; border: none;">
+                    <div style="font-size: 0.75rem; opacity: 0.8; font-weight: 700; text-transform: uppercase;">สถานะเข้างานวันนี้</div>
+                    <div id="clock" style="font-size: 2.2rem; font-weight: 800; margin: 12px 0; font-variant-numeric: tabular-nums;">00:00 AM</div>
+                    <div style="font-size: 0.75rem; background: rgba(255,255,255,0.1); display: inline-block; padding: 4px 12px; border-radius: 8px;">📍 สำนักงานใหญ่ (HQ)</div>
+                </div>
+                
+                <div style="display: flex; justify-content: space-between; align-items: center; margin: 24px 0 16px;">
+                    <h3 style="font-size: 0.9rem; margin:0; font-weight: 800;">เมนูหลัก</h3>
+                    <span style="font-size: 0.7rem; opacity: 0.4;">ย้อนหลัง 3 ปี</span>
+                </div>
+
+                <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+                    <div class="card" onclick="showScreen('apply')" style="text-align:center; margin-bottom:0; cursor:pointer">
+                        <span style="font-size:2rem; display:block; margin-bottom:8px">📝</span>
+                        <div style="font-size:0.8rem; font-weight:800">ยื่นคำขอลา</div>
+                    </div>
+                    <div class="card" onclick="showScreen('approvals')" id="mgr-menu" style="text-align:center; margin-bottom:0; cursor:pointer; display:none">
+                        <span style="font-size:2rem; display:block; margin-bottom:8px">🔔</span>
+                        <div style="font-size:0.8rem; font-weight:800">รออนุมัติ</div>
+                    </div>
+                    <div class="card" style="text-align:center; margin-bottom:0; opacity: 0.5;">
+                        <span style="font-size:2rem; display:block; margin-bottom:8px">📊</span>
+                        <div style="font-size:0.8rem; font-weight:800">สรุปสถิติ</div>
+                    </div>
+                    <div class="card" style="text-align:center; margin-bottom:0; opacity: 0.5;">
+                        <span style="font-size:2rem; display:block; margin-bottom:8px">⚙️</span>
+                        <div style="font-size:0.8rem; font-weight:800">ตั้งค่า</div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- APPLY LEAVE -->
+            <section id="apply" class="screen">
+                <div style="display:flex; align-items:center; gap:12px; margin-bottom:24px">
+                    <button onclick="showScreen('dashboard')" style="background:none; border:none; font-size:1.2rem; padding:0">⬅️</button>
+                    <h3 style="margin:0; font-weight:800">สร้างคำขอลาใหม่</h3>
+                </div>
+
+                <div class="card">
+                    <div class="input-group">
+                        <label>ประเภทการลา</label>
+                        <select id="leave-type">
+                            <option>ลาพักร้อน (Annual Leave)</option>
+                            <option>ลาป่วย (Sick Leave)</option>
+                            <option>ลากิจ (Personal Leave)</option>
+                        </select>
+                    </div>
+                    <div style="display:grid; grid-template-columns: 1fr 1fr; gap:16px">
+                        <div class="input-group">
+                            <label>ตั้งแต่วันที่</label>
+                            <input type="date" id="start-date">
+                        </div>
+                        <div class="input-group">
+                            <label>ถึงวันที่</label>
+                            <input type="date" id="end-date">
+                        </div>
+                    </div>
+                    <div class="input-group">
+                        <label>เหตุผลการลา</label>
+                        <textarea id="leave-reason" rows="3" placeholder="โปรดระบุเหตุผลประกอบการลา..."></textarea>
+                    </div>
+                    <button class="btn btn-primary" onclick="submitLeave()">ส่งคำขอลา (Step 1/2)</button>
+                </div>
+            </section>
+
+            <!-- APPROVALS -->
+            <section id="approvals" class="screen">
+                <h3 style="font-weight:800; margin-bottom:24px">รายการที่รอการพิจารณา</h3>
+                <div id="task-list">
+                    <!-- Dynamic Content -->
+                    <div style="text-align:center; padding:40px; opacity:0.4">
+                        <p>ไม่มีรายการที่ต้องอนุมัติในขณะนี้</p>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <nav class="nav-bar" id="main-nav" style="display:none">
+            <div class="nav-item active" onclick="showScreen('dashboard', this)">
+                <span class="nav-icon">🏠</span> หน้าแรก
+            </div>
+            <div class="nav-item" onclick="showScreen('apply', this)">
+                <span class="nav-icon">📝</span> ขอลา
+            </div>
+            <div class="nav-item" id="nav-approvals" onclick="showScreen('approvals', this)" style="display:none">
+                <span class="nav-icon">🔔</span> อนุมัติ
+            </div>
+            <div class="nav-item" onclick="showToast('ฟีเจอร์นี้กำลังพัฒนา')">
+                <span class="nav-icon">👤</span> โปรไฟล์
+            </div>
+        </nav>
+    </div>
+
+    <script>
+        /**
+         * CONFIGURATION
+         * นำ URL จากการ Deploy Google Apps Script มาวางที่นี่
+         */
+        const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwX5vJArcJC9Dp9K6lGRzOhdWOdZlyRRXRm1q9EgsxTtAR9Qf6mRgOmmXxVo9R3BfDS/exec"; 
+        let currentUser = null;
+
+        // UI Helpers
+        function showScreen(id, el) {
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            document.getElementById(id).classList.add('active');
+            if(el) {
+                document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+                el.classList.add('active');
+            }
+            if(id === 'approvals') loadApprovals();
+        }
+
+        function toggleLoading(show) {
+            document.getElementById('loading').style.display = show ? 'flex' : 'none';
+        }
+
+        function showToast(msg) {
+            const t = document.getElementById('toast');
+            t.textContent = msg;
+            t.style.display = 'block';
+            setTimeout(() => t.style.display = 'none', 3000);
+        }
+
+        // Logic Functions
+        async function handleLogin() {
+            const userVal = document.getElementById('username').value;
+            const passVal = document.getElementById('password').value;
+
+            if(!userVal || !passVal) return showToast("กรุณากรอกข้อมูลให้ครบ");
+
+            toggleLoading(true);
+            
+            try {
+                // ตัวอย่างจำลอง Login (ในโปรดักชั่นจริงจะใช้ fetch ไปที่ SCRIPT_URL)
+                // เราจะจำลองผลลัพธ์เพื่อใช้ทดสอบ UI บน GitHub Pages
+                setTimeout(() => {
+                    currentUser = {
+                        id: userVal,
+                        name: userVal === "admin" ? "หัวหน้า สมชาย" : "พนักงาน มุ่งมั่น",
+                        role: userVal === "admin" ? "Manager" : "Employee",
+                        m1: "MANAGER_01",
+                        m2: "MANAGER_02",
+                        pic: "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=150&h=150&fit=crop"
+                    };
+
+                    document.getElementById('login-screen').style.transform = 'translateY(-100%)';
+                    setTimeout(() => {
+                        document.getElementById('login-screen').style.display = 'none';
+                        document.getElementById('main-header').style.display = 'flex';
+                        document.getElementById('main-nav').style.display = 'flex';
+                        
+                        document.getElementById('display-name').textContent = currentUser.name;
+                        document.getElementById('display-role').textContent = currentUser.role;
+                        document.getElementById('user-pic').src = currentUser.pic;
+
+                        if(currentUser.role === 'Manager') {
+                            document.getElementById('mgr-menu').style.display = 'block';
+                            document.getElementById('nav-approvals').style.display = 'block';
+                        }
+                        showScreen('dashboard');
+                        toggleLoading(false);
+                        showToast("ยินดีต้อนรับคุณ " + currentUser.name);
+                    }, 500);
+                }, 1000);
+            } catch (e) {
+                toggleLoading(false);
+                showToast("การเชื่อมต่อล้มเหลว");
+            }
+        }
+
+        function submitLeave() {
+            const type = document.getElementById('leave-type').value;
+            const start = document.getElementById('start-date').value;
+            const end = document.getElementById('end-date').value;
+
+            if(!start || !end) return showToast("กรุณาระบุวันที่");
+
+            toggleLoading(true);
+            // จำลองการบันทึก
+            setTimeout(() => {
+                toggleLoading(false);
+                showToast("ส่งคำขอลาสำเร็จ! กำลังรอหัวหน้าขั้นที่ 1 พิจารณา");
+                showScreen('dashboard');
+            }, 1500);
+        }
+
+        function loadApprovals() {
+            const list = document.getElementById('task-list');
+            list.innerHTML = `
+                <div class="card">
+                    <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:12px">
+                        <div>
+                            <div style="font-weight:800; font-size:1rem">พนักงาน มุ่งมั่น</div>
+                            <div style="font-size:0.7rem; opacity:0.5">ID: EMP-0092</div>
+                        </div>
+                        <span class="badge badge-pending">รอคุณอนุมัติ</span>
+                    </div>
+                    <div style="background:#f8fafc; padding:12px; border-radius:12px; margin-bottom:16px">
+                        <div style="font-size:0.85rem; font-weight:700; color:var(--cobalt)">ลาพักร้อน (Annual Leave)</div>
+                        <div style="font-size:0.8rem; margin:4px 0">📅 12 เม.ย. - 15 เม.ย. (4 วัน)</div>
+                        <div style="font-size:0.8rem; opacity:0.7">💬 กลับบ้านช่วงเทศกาลสงกรานต์ครับ</div>
+                    </div>
+                    <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px">
+                        <button class="btn" style="background:#ffebee; color:var(--error); padding:12px; font-size:0.85rem" onclick="showToast('ปฏิเสธคำขอแล้ว')">ปฏิเสธ</button>
+                        <button class="btn btn-approve" style="margin:0; padding:12px; font-size:0.85rem" onclick="processApprove()">อนุมัติคำขอ</button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function processApprove() {
+            toggleLoading(true);
+            setTimeout(() => {
+                toggleLoading(false);
+                showToast("อนุมัติสำเร็จ! ระบบส่งเรื่องต่อให้หัวหน้าขั้นที่ 2 แล้ว");
+                loadApprovals(); // Refresh list
+            }, 1000);
+        }
+
+        // Clock Update
+        setInterval(() => {
+            const now = new Date();
+            const timeStr = now.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hour12: true });
+            document.getElementById('clock').textContent = timeStr;
+        }, 1000);
+    </script>
+</body>
+</html>
